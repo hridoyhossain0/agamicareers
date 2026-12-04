@@ -4,6 +4,7 @@ import {
     listApplicationsForUser,
     type ApplicationInput,
 } from "@/lib/server/applications-store"
+import { listAllApplications } from "@/lib/server/applications-store"
 
 /** Trimmed string from the posted body, or "" when absent/malformed. */
 function text(value: unknown): string {
@@ -24,6 +25,9 @@ export async function GET() {
     }
 
     try {
+        if (user.role === "recruiter" || user.role === "admin") {
+            return Response.json(await listAllApplications())
+        }
         return Response.json(await listApplicationsForUser(user.id))
     } catch (err) {
         console.error("GET /api/applications failed:", err)

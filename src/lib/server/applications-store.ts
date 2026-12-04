@@ -114,8 +114,46 @@ function applicationCreatedAt(doc: Document): Date {
     return ObjectId.isValid(id) ? new ObjectId(id).getTimestamp() : new Date()
 }
 
-/**
- * The signed-in seeker's applications, newest first.
+/** List all applications in the database (recruiter/admin only). */
+export async function listAllApplications(): Promise<StoredApplication[]> {
+    const docs = await applicationsCollection().find({}).sort({ _id: -1 }).toArray()
+
+    const jobIds = [...new Set(docs.map((doc) => String(doc.jobId)))].filter((id) => ObjectId.isValid(id))
+    const jobs = jobIds.length
+        ? await jobsCollection()
+            .find(
+                { _id: { $in: jobIds.map((id) => new ObjectId(id)) } },
+                { projection: { jobType: 1, location: 1, isRemote: 1, category: 1 } },
+            )
+            .toArray()
+        : []
+    const jobById = new Map(jobs.map((job) => [String(job._id), job]))
+
+    return docs.map((doc) => {
+        const job = jobById.get(String(doc.jobId))
+        return {
+            _id: String(doc._id),
+            jobId: String(doc.jobId),
+            email: String(doc.email ?? ""),
+            name: String(doc.name ?? ""),
+            jobTitle: String(doc.jobTitle ?? ""),
+            companyName: String(doc.companyName ?? ""),
+            createdAt: applicationCreatedAt(doc).toISOString(),
+            status: typeof doc.status === "string" ? doc.status : undefined,
+            archived: doc.archived === true,
+            job: job
+                ? {
+                      jobType: typeof job.jobType === "string" ? job.jobType : undefined,
+                      location: typeof job.location === "string" ? job.location : undefined,
+                      isRemote: job.isRemote === true,
+                      category: typeof job.category === "string" ? job.category : undefined,
+                  }
+                : null,
+        }
+    })
+}
+
+/** The signed-in seeker's applications, newest first.
  *
  * `GET /applications` in the Express backend returns every application in the
  * collection; this server-side twin only returns the caller's own, joined with
